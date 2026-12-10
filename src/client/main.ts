@@ -10,7 +10,7 @@ function home() {
     <header class="topbar"><span class="wordmark">FLOCKERS</span></header>
     <section class="hero">
       <div class="hero-copy">
-        <h1>Many screens.<br>One scene.</h1>
+        <h1>Bring your own pixels</h1>
         <p>Arrange phones on a table, scan them with a camera, and turn the gaps between them into part of the artwork.</p>
         <form>
           <details ${needsBackend ? 'open' : ''}><summary>Session service</summary><label>HTTPS service address<input name="api" type="url" placeholder="https://" autocomplete="url" spellcheck="false"></label></details>

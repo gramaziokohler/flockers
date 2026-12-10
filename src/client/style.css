@@ -49,7 +49,7 @@ h2 { font-size: .95rem; letter-spacing: -.015em; font-weight: 720; }
 .connection::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e3b479; margin-right: 8px; vertical-align: 2px; }
 .connection.online::before { background: var(--accent); }
 .hero { display: grid; grid-template-columns: 1.08fr 1fr; align-items: center; min-height: 72vh; gap: 38px; padding-block: 52px; }
-.hero h1 { font-size: clamp(3.25rem, 8.6vw, 7.7rem); }
+.hero h1 { font-size: clamp(3.25rem, 8.6vw, 7.7rem); text-wrap: balance; }
 .hero-copy > p { color: var(--muted); max-width: 410px; font-size: 1.06rem; margin: 25px 0; }
 .hero form { display: grid; gap: 14px; justify-items: start; }
 .hero details { color: var(--muted); font-size: .83rem; }
