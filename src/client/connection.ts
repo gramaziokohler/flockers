@@ -5,6 +5,8 @@ export const params = new URLSearchParams(location.search);
 export let session = params.get('s');
 // A short join link carries only the code; the session is derived from it.
 export const code = params.has('c') ? normalizeCode(params.get('c')!) : null;
+// A photo drop link joins the same session without becoming a display.
+export const drop = params.has('drop');
 export const publicKey = params.get('k');
 export const control = new URLSearchParams(location.hash.slice(1)).get('control');
 
@@ -22,9 +24,9 @@ export async function resolveCode() {
   session = await codeSession(code);
 }
 
-export function joinUrl(joinCode: string) {
+export function joinUrl(joinCode: string, role?: 'drop') {
   const url = new URL(location.href);
-  url.search = new URLSearchParams({ c: joinCode }).toString();
+  url.search = `?c=${encodeURIComponent(joinCode)}${role === 'drop' ? '&drop' : ''}`;
   url.hash = '';
   return url.href;
 }

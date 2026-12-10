@@ -54,6 +54,7 @@ export function home(root: HTMLElement) {
           <label for="join-code">Got a code?</label>
           <input id="join-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="9" placeholder="K7Q 4M2" aria-describedby="join-error">
           <button type="submit">Join</button>
+          <button type="submit" class="billing-drop" data-drop>Or drop a photo with this code</button>
           <p class="billing-error" id="join-error" role="alert" hidden></p>
         </form>
         <p class="billing-fine">No app <span aria-hidden="true">·</span> no accounts <span aria-hidden="true">·</span> now showing on a table near you this Christmas</p>
@@ -95,8 +96,9 @@ export function home(root: HTMLElement) {
   join.onsubmit = event => {
     event.preventDefault();
     const code = normalizeCode(field.value);
+    const dropping = (event.submitter as HTMLElement | null)?.hasAttribute('data-drop');
     if (code) {
-      location.assign(joinUrl(code));
+      location.assign(joinUrl(code, dropping ? 'drop' : undefined));
       return;
     }
     joinError.textContent = field.value.trim()

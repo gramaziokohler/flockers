@@ -22,10 +22,11 @@ const jpeg = (bytes: ArrayBuffer, limit: number) => {
 };
 
 // Displays know the controller's key from a long link, or only the short code it hashes to.
-type Options = { session: string } & ({ publicKey: string; privateKey: string } | { identity: string; publicKey?: string; code?: string });
+// A guest is a display, or with role 'drop', someone who only sends photographs to the controller.
+type Options = { session: string } & ({ publicKey: string; privateKey: string } | { identity: string; publicKey?: string; code?: string; role?: 'drop' });
 type Assignment = { id: string; marker: number };
-type Hello = { identity: string; nonce: string };
-type Welcome = { proof: string; publicKey?: string; assignment?: Assignment; state?: SessionState; duplicate?: boolean; error?: string };
+type Hello = { identity: string; nonce: string; role?: 'drop' };
+type Welcome = { proof: string; publicKey?: string; dropper?: boolean; assignment?: Assignment; state?: SessionState; duplicate?: boolean; error?: string };
 type ViewportRequest = { name: string; body: JsonValue };
 type Touch = { x: number; y: number; layout: number };
 type VideoFrame = { scene: number; sequence: number; bytes: ArrayBuffer };
@@ -38,6 +39,7 @@ type Events = {
   'display:duplicate': [];
   'physics:state': [snapshot: Particles];
   'video:frame': [frame: VideoFrame];
+  'photo:dropped': [photo: Blob];
 };
 
 export class PeerConnection {
@@ -52,6 +54,8 @@ export class PeerConnection {
   #starting = false;
   #closed = false;
   #guests = new Map<string, Registered>();
+  // Peers registered to drop photographs, with the time of their last accepted drop.
+  #droppers = new Map<string, number>();
   #pendingHosts = new Set<string>();
   #nextFrame = 0;
   #lastWarning = 0;
@@ -67,6 +71,7 @@ export class PeerConnection {
   #photo: RequestAction<string, ArrayBuffer> | null = null;
   #particles: MessageAction<Particles> | null = null;
   #video: MessageAction<ArrayBuffer> | null = null;
+  #drop: RequestAction<ArrayBuffer, string> | null = null;
 
   constructor(options: Options) {
     this.#options = options;
@@ -108,6 +113,7 @@ export class PeerConnection {
       this.#photo = transport.makeAction<string, ArrayBuffer>('photograph', { kind: 'request' });
       this.#particles = transport.makeAction<Particles>('particles');
       this.#video = transport.makeAction<ArrayBuffer>('video-frame');
+      this.#drop = transport.makeAction<ArrayBuffer, string>('photo-drop', { kind: 'request' });
       if (this.#room) this.#receiveDisplayActions(this.#room);
       else this.#receiveHostActions();
       transport.onPeerJoin(({ peerId }) => void this.#tryHost(peerId));
@@ -156,7 +162,7 @@ export class PeerConnection {
 
   #receiveDisplayActions(room: Room) {
     this.#register?.onRequest(async (input, { peerId }) => {
-      const { identity, nonce } = record(input);
+      const { identity, nonce, role } = record(input);
       if (typeof identity !== 'string' || !/^[a-f0-9-]{36}$/i.test(identity) ||
         typeof nonce !== 'string' || !/^[a-f0-9-]{36}$/i.test(nonce)) throw Error('Invalid display registration.');
       const proof = await sign(this.#private!, challenge(this.#options.session, peerId, this.#peerId, nonce));
@@ -164,6 +170,10 @@ export class PeerConnection {
       try {
         if (room.ended) throw Error('This session has ended.');
         if (!this.#transport?.getPeers()[peerId]) throw Error('Display disconnected.');
+        if (role === 'drop') {
+          if (!this.#droppers.has(peerId)) this.#droppers.set(peerId, 0);
+          return { ...welcome, dropper: true };
+        }
         const existing = this.#guests.get(peerId);
         const guest = existing ?? room.join(identity, peerId);
         if (!guest) return { ...welcome, duplicate: true };
@@ -190,6 +200,20 @@ export class PeerConnection {
       if (!guest || now - guest.touched < 120) return;
       guest.touched = now;
       try { room.touch(guest, touch, now); } catch { /* Ignore malformed transient input. */ }
+    });
+    this.#drop?.onReceive(({ peerId, byteLength }) => this.#droppers.has(peerId) && byteLength <= photoLimit);
+    this.#drop?.onRequest((payload: unknown, { peerId }) => {
+      const last = this.#droppers.get(peerId);
+      const now = Date.now();
+      if (last === undefined || room.ended) throw Error('This session is not taking photographs.');
+      if (now - last < 4000) throw Error('One photograph at a time. Wait a few seconds and send again.');
+      // Request payloads can arrive as a view over the received bytes rather than a bare buffer.
+      const bytes = payload instanceof ArrayBuffer ? payload
+        : ArrayBuffer.isView(payload) ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength).slice().buffer : null;
+      if (!bytes || !jpeg(bytes, photoLimit)) throw Error('That photograph could not be read.');
+      this.#droppers.set(peerId, now);
+      this.#emit('photo:dropped', new Blob([bytes], { type: 'image/jpeg' }));
+      return 'received';
     });
     this.#photo?.onRequest((id, { peerId }) => {
       if (!this.#guests.has(peerId) || !room.media || room.media.id !== id) throw Error('Photograph is unavailable.');
@@ -221,13 +245,19 @@ export class PeerConnection {
     this.#pendingHosts.add(peer);
     const nonce = crypto.randomUUID();
     try {
-      const reply = await this.#register.request({ nonce, identity: this.#options.identity }, { target: peer, timeoutMs: 3500 });
+      const reply = await this.#register.request({ nonce, identity: this.#options.identity, ...(this.#options.role ? { role: this.#options.role } : {}) }, { target: peer, timeoutMs: 3500 });
       const key = await this.#hostKey(reply.publicKey);
       if (!key || !await verify(key, reply.proof, challenge(this.#options.session, this.#peerId, peer, nonce)) ||
         this.#host || !this.#transport?.getPeers()[peer]) return;
       this.#public = key;
       if (reply.duplicate) { this.#emit('display:duplicate'); return; }
       if (reply.error) { this.close(); this.#emit('session:error', reply.error); return; }
+      if (this.#options.role === 'drop') {
+        if (!reply.dropper) return;
+        this.#host = peer;
+        this.#emit('connect');
+        return;
+      }
       if (!reply.assignment || !reply.state) return;
       this.#host = peer;
       this.#emit('connect');
@@ -249,7 +279,21 @@ export class PeerConnection {
     if ('identity' in this.#options) this.#options.identity = identity;
   }
 
+  // Send a photograph to the controller; it decides when it reaches the table.
+  async dropPhoto(blob: Blob) {
+    if (!this.#host || !this.#drop) throw Error('Waiting for the controller connection.');
+    if (blob.size > photoLimit) throw Error('This photograph is too large. Choose a smaller image.');
+    const bytes = await blob.arrayBuffer();
+    if (!jpeg(bytes, photoLimit)) throw Error('Could not read the photograph.');
+    try { await this.#drop.request(bytes, { target: this.#host, timeoutMs: 20_000 }); }
+    catch (error) {
+      const message = error instanceof Error ? error.message.replace(/^Trystero:\s*/, '') : '';
+      throw Error(message && !/timeout|timed out|disconnect/i.test(message) ? message : 'The photograph did not arrive. Check the connection and try again.');
+    }
+  }
+
   #peerLeft(peer: string) {
+    this.#droppers.delete(peer);
     if (this.#host === peer) {
       this.#host = null;
       this.#findHost();

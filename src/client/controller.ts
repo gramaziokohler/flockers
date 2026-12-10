@@ -49,6 +49,11 @@ export async function controller(root: HTMLElement) {
             <label class="button upload">Take photograph<input type="file" accept="image/*" capture="environment" aria-label="Take photograph"></label>
             <button data-clear disabled>Clear photo</button>
           </div>
+          <div class="drops" aria-labelledby="drops-title">
+            <div class="drops-top"><h3 id="drops-title">Photo drops <span data-drop-count></span></h3><label><input type="checkbox" data-autoshow> Show new drops straight away</label></div>
+            <ul class="drop-list" data-drop-list></ul>
+            <p class="drop-empty" data-drop-empty>No drops yet. Switch the join card to <b>Photo drop</b> and share that link.</p>
+          </div>
           <details class="broadcast-tools">
             <summary>Live camera <small>Experimental</small></summary>
             <p>Broadcast this camera to the table. Ask anyone in view before starting.</p>
@@ -59,9 +64,12 @@ export async function controller(root: HTMLElement) {
       <aside class="side-column">
         <section class="card join-card">
           <div class="card-top"><h2>Join the table</h2></div>
+          <div class="join-kind" role="group" aria-label="Link for">
+            <button type="button" data-kind="screen" aria-pressed="true">Screens</button><button type="button" data-kind="drop" aria-pressed="false">Photo drop</button>
+          </div>
           <canvas class="join-qr" role="img" aria-label="Join link QR code"></canvas>
           <p class="join-code-line">Code <strong class="join-code" data-code></strong></p>
-          <p>Scan the QR code, or open FLOCKERS and enter the code.</p>
+          <p data-join-help>Scan the QR code, or open FLOCKERS and enter the code.</p>
           <input class="join-link" data-link readonly aria-label="Join link"><button class="copy" data-copy>Copy join link</button>
         </section>
         <section class="card display-list" aria-labelledby="displays-title">
@@ -81,15 +89,73 @@ export async function controller(root: HTMLElement) {
   const overlay = root.querySelector<SVGSVGElement>('.frozen svg')!;
   const joinCode = await sessionCode(publicKey!);
   el('[data-code]').textContent = formatCode(joinCode);
-  const url = joinUrl(joinCode);
   const link = el<HTMLInputElement>('[data-link]');
-  link.value = url;
   const qr = el<HTMLCanvasElement>('.join-qr');
-  void QRCode.toCanvas(qr, url, { width: 208, margin: 4, errorCorrectionLevel: 'M' }).then(() => {
-    // The QR library sets inline dimensions. Keep CSS in charge of its size.
-    qr.style.removeProperty('width');
-    qr.style.removeProperty('height');
-  }).catch(() => { qr.hidden = true; });
+  let url = '';
+  let kind: 'screen' | 'drop' = 'screen';
+  // One card, two doors: screens join the layout, photo drops only send pictures here.
+  function showJoin(next: typeof kind) {
+    kind = next;
+    url = joinUrl(joinCode, kind === 'drop' ? 'drop' : undefined);
+    link.value = url;
+    root.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.kind === kind)));
+    el('[data-join-help]').textContent = kind === 'drop'
+      ? 'Guests scan this, or open FLOCKERS, enter the code and tap “drop a photo”. Photos wait below the scene controls until you show them.'
+      : 'Scan the QR code, or open FLOCKERS and enter the code.';
+    button('copy').textContent = kind === 'drop' ? 'Copy photo drop link' : 'Copy join link';
+    qr.setAttribute('aria-label', kind === 'drop' ? 'Photo drop link QR code' : 'Join link QR code');
+    qr.hidden = false;
+    void QRCode.toCanvas(qr, url, { width: 208, margin: 4, errorCorrectionLevel: 'M' }).then(() => {
+      // The QR library sets inline dimensions. Keep CSS in charge of its size.
+      qr.style.removeProperty('width');
+      qr.style.removeProperty('height');
+    }).catch(() => { qr.hidden = true; });
+  }
+  root.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(item => {
+    item.onclick = () => showJoin(item.dataset.kind === 'drop' ? 'drop' : 'screen');
+  });
+  showJoin('screen');
+
+  // Dropped photographs wait here until the controller puts one on the table.
+  type Drop = { id: number; blob: Blob; url: string; at: number };
+  let drops: Drop[] = [];
+  let nextDrop = 1;
+  let showing: { drop: number; photo: string | null } | null = null;
+  const autoshow = el<HTMLInputElement>('[data-autoshow]');
+  async function showDrop(drop: Drop) {
+    await connection.setPhoto(drop.blob);
+    showing = { drop: drop.id, photo: state?.photo ?? null };
+  }
+  function renderDrops() {
+    const linked = Boolean(connection.connected && state && !ended);
+    el('[data-drop-count]').textContent = drops.length ? `(${drops.length})` : '';
+    el('[data-drop-empty]').hidden = drops.length > 0;
+    el('[data-drop-list]').innerHTML = drops.map(drop => {
+      const live = showing?.drop === drop.id && state?.photo && state.photo === showing.photo;
+      const time = new Date(drop.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return `<li${live ? ' class="live"' : ''}><img src="${drop.url}" alt="Dropped photo ${drop.id}"><span>${live ? 'On the table' : time}</span>
+        <button data-show-drop="${drop.id}" ${busy || !linked || live ? 'disabled' : ''}>Show</button><button class="quiet" data-discard-drop="${drop.id}" aria-label="Discard dropped photo ${drop.id}">Discard</button></li>`;
+    }).join('');
+  }
+  el('[data-drop-list]').onclick = event => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!target) return;
+    const id = Number(target.dataset.showDrop ?? target.dataset.discardDrop);
+    const drop = drops.find(item => item.id === id);
+    if (!drop) return;
+    if (target.dataset.showDrop) { void act(() => showDrop(drop)); return; }
+    URL.revokeObjectURL(drop.url);
+    drops = drops.filter(item => item !== drop);
+    renderDrops();
+  };
+  connection.on('photo:dropped', blob => {
+    const drop = { id: nextDrop++, blob, url: URL.createObjectURL(blob), at: Date.now() };
+    drops.unshift(drop);
+    for (const old of drops.splice(12)) URL.revokeObjectURL(old.url);
+    if (autoshow.checked && connection.connected && state && !ended) void act(() => showDrop(drop));
+    else showMessage('A new photo dropped in. Find it under Photo drops.');
+    renderDrops();
+  });
   let state: SessionState | null = null;
   let scan: Calibration | null = null;
   let excluded = new Set<number>();
@@ -112,6 +178,7 @@ export async function controller(root: HTMLElement) {
   }
 
   function refresh() {
+    renderDrops();
     const active = state?.displays.filter(item => item.connected && item.visible) ?? [];
     const calibrating = state?.status === 'calibrating';
     const linked = Boolean(connection.connected && state && !ended);
