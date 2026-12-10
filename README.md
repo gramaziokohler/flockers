@@ -19,6 +19,8 @@ GitHub Pages serves the static app. Trystero uses Nostr relays to introduce brow
 
 Start on the same Wi-Fi if possible. Discovery needs Internet access and may take several seconds. Networks that block peer connections can prevent displays from joining. Using another network or a phone hotspot can help.
 
+Two tabs on one Mac always connect, so they do not test this. Phones on mobile data, or on Wi-Fi that isolates clients (eduroam, many bar and guest networks), need a TURN relay. To use one, set the repository Actions variables `FLOCKERS_TURN_URLS` (comma-separated, e.g. `turn:host:3478,turns:host:443?transport=tcp`) and `FLOCKERS_TURN_USERNAME`, and the secret `FLOCKERS_TURN_CREDENTIAL`, then rerun the Pages workflow. The credential is part of the public bundle, so use one with a usage cap. For local builds, set `VITE_TURN_URLS`, `VITE_TURN_USERNAME` and `VITE_TURN_CREDENTIAL`. If a display finds the session but cannot connect, it shows a message instead of waiting silently.
+
 ## Development and deployment
 
 Use Node.js 22.18 or later. Install, test, and run the static development server locally.

@@ -1,4 +1,4 @@
-import { joinRoom, type JsonValue, type MessageAction, type RequestAction, type Room as Transport } from '@trystero-p2p/nostr';
+import { joinRoom, type JsonValue, type MessageAction, type RequestAction, type Room as Transport, type RoomError } from '@trystero-p2p/nostr';
 import type { Particles, SessionState } from '../shared/protocol.ts';
 import { record, Room } from '../shared/session.ts';
 import { challenge, importPrivateKey, importPublicKey, sign, verify } from './identity.ts';
@@ -6,6 +6,15 @@ import { challenge, importPrivateKey, importPublicKey, sign, verify } from './id
 const appId = 'gramaziokohler.github.io/flockers/v1';
 const photoLimit = 2 * 1024 * 1024;
 const videoLimit = 40 * 1024;
+// Two tabs on one machine connect over local addresses, but phones on mobile data
+// or on Wi-Fi with client isolation (eduroam, venue guest networks) need a TURN relay.
+// Values are baked into the public bundle, so use restricted or short-lived credentials.
+const turnUrls = (import.meta.env.VITE_TURN_URLS ?? '').split(/[\s,]+/).filter(Boolean);
+const turnConfig = turnUrls.length ? [{
+  urls: turnUrls,
+  username: import.meta.env.VITE_TURN_USERNAME || undefined,
+  credential: import.meta.env.VITE_TURN_CREDENTIAL || undefined,
+}] : undefined;
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Request failed.';
 const jpeg = (bytes: ArrayBuffer, limit: number) => {
   const data = new Uint8Array(bytes);
@@ -44,6 +53,7 @@ export class PeerConnection {
   #guests = new Map<string, Registered>();
   #pendingHosts = new Set<string>();
   #nextFrame = 0;
+  #lastWarning = 0;
   #timer: ReturnType<typeof setInterval> | null = null;
   #sendingState = false;
   #stateChanged = false;
@@ -85,8 +95,9 @@ export class PeerConnection {
         if (!await verify(this.#public, await sign(this.#private, check), check)) throw Error('This controller link is invalid.');
       }
       if (this.#closed) return;
-      const transport = joinRoom({ appId, password: this.#options.session }, this.#options.session);
+      const transport = joinRoom({ appId, password: this.#options.session, turnConfig }, this.#options.session);
       this.#transport = transport;
+      transport.onError(error => this.#transportError(error));
       this.#peerId = (await transport.getSelf()).peerId;
       if (this.#closed) return;
       this.#register = transport.makeAction<Hello, Welcome>('register', { kind: 'request' });
@@ -122,6 +133,24 @@ export class PeerConnection {
     this.#transport = null;
     this.#host = null;
     this.#guests.clear();
+  }
+
+  // Connection failures are otherwise silent and leave displays on "Looking for the controller".
+  #transportError(error: RoomError) {
+    console.warn('[flockers]', error.code, error.message);
+    const now = Date.now();
+    if (now - this.#lastWarning < 10_000) return;
+    if (error.code === 'relay-failed') {
+      this.#lastWarning = now;
+      this.#emit('session:error', 'Cannot reach the signalling relays. Check the internet connection, or turn off content blockers and Private Relay.');
+    } else if (error.code === 'peer-connect-failed' && !this.#host) {
+      this.#lastWarning = now;
+      this.#emit('session:error', this.#room
+        ? 'A display found this session but could not connect directly. Put it on the same Wi-Fi as this controller, or configure a TURN relay.'
+        : error.turnConfigured
+          ? 'Found the session, but the relay connection failed. Try another network.'
+          : 'Found the session, but this network blocks direct connections. Join the same Wi-Fi as the controller, or switch both to mobile data.');
+    }
   }
 
   #receiveDisplayActions(room: Room) {
