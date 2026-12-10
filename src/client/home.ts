@@ -5,12 +5,10 @@ import './home.css';
 import { createSession } from './connection.ts';
 import { errorText, inside } from './ui.ts';
 
-// Two inks on cream stock. The shadow layer is blended with `difference`, so
-// it is painted as cream minus ink: cream wall turns to ink, ink type turns pale.
+// Two inks on cream stock.
 const INK = '#16130f';
 const AMBER = '#e2a72e';
 const CREAM = '#efe4cc';
-const SHADOW = '#d9d1bd';
 
 type Phone = { dx: number; w: number; h: number; tilt: number; depth: number };
 
@@ -34,21 +32,31 @@ export function home(root: HTMLElement) {
       <p class="noir-tagline">Bring your own pixels.</p>
     </section>
     <canvas class="noir-shadows" aria-hidden="true"></canvas>
+    <div class="noir-wall noir-lit" aria-hidden="true">
+      <p class="noir-title">Flockers</p>
+      <p class="noir-tagline">Bring your own pixels.</p>
+    </div>
     <canvas class="noir-scene" aria-hidden="true"></canvas>
     <section class="noir-table">
       <div class="billing">
         <p class="billing-stars"><small>Starring</small> your phone <small>and</small> everyone else’s</p>
-        <p class="billing-plot">Lay them on the table <span>·</span> scan them from above <span>·</span> the gaps are part of the picture</p>
+        <p class="billing-plot">Lay them on the table <span aria-hidden="true">·</span> scan them from above <span aria-hidden="true">·</span> the gaps are part of the picture</p>
         <form class="billing-action">
           <button type="submit">
-            <span data-label>Create a session</span>
+            <span data-label aria-live="polite">Create a session</span>
             <svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 8h36M29 1l7 7-7 7" /></svg>
           </button>
           <p class="billing-hint">Open this on the phone that will hold the camera. Guests join with the link it gives you.</p>
           <p class="billing-error" role="alert" hidden></p>
         </form>
-        <p class="billing-fine">No app <span>·</span> no accounts <span>·</span> now showing on a table near you this Christmas</p>
+        <p class="billing-fine">No app <span aria-hidden="true">·</span> no accounts <span aria-hidden="true">·</span> now showing on a table near you this Christmas</p>
       </div>
+      <dl class="credits">
+        <div><dt>Directed by</dt><dd>Whoever holds the camera</dd></div>
+        <div><dt>Cast</dt><dd>Up to 25 phones, any size</dd></div>
+        <div><dt>Shot on</dt><dd>One photo from above</dd></div>
+        <div><dt>Running time</dt><dd>Until the batteries give out</dd></div>
+      </dl>
     </section>
   </div>`;
 
@@ -59,6 +67,7 @@ export function home(root: HTMLElement) {
   form.onsubmit = async event => {
     event.preventDefault();
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
     label.textContent = 'Rolling the film…';
     error.hidden = true;
     try {
@@ -67,6 +76,7 @@ export function home(root: HTMLElement) {
       error.textContent = errorText(failure);
       error.hidden = false;
       button.disabled = false;
+      button.removeAttribute('aria-busy');
       label.textContent = 'Create a session';
     }
   };
@@ -78,6 +88,7 @@ function stage(noir: HTMLElement) {
   const shadows = inside<HTMLCanvasElement>(noir, '.noir-shadows');
   const scene = inside<HTMLCanvasElement>(noir, '.noir-scene');
   const table = inside(noir, '.noir-table');
+  const lit = inside(noir, '.noir-lit');
   const shadowContext = shadows.getContext('2d')!;
   const sceneContext = scene.getContext('2d')!;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -135,7 +146,7 @@ function stage(noir: HTMLElement) {
     const moving = !still.matches;
     const flicker = moving ? Math.sin(time * 7.3) * 0.18 + Math.sin(time * 12.9) * 0.1 : 0;
     const sway = moving ? Math.sin(time * 0.45) * 1.3 : 0;
-    const candle = { x: centre + 2 * unit, base: tableTop + 0.5 * unit, w: 2.2 * unit, h: 3.6 * unit };
+    const candle = { x: centre + 2 * unit, base: tableTop + 0.4 * unit, w: 3.2 * unit, h: 5.2 * unit };
     // The light that casts the shadows swings wider than the drawn flame leans.
     const swing = lean + sway + flicker;
     const flame: Point = { x: candle.x + swing * unit * 0.25, y: candle.base - candle.h - 1.4 * unit + Math.abs(flicker) * unit };
@@ -143,15 +154,20 @@ function stage(noir: HTMLElement) {
 
     // Shadows: each phone projected from the flame onto the wall behind it.
     shadowContext.clearRect(0, 0, width, height);
-    shadowContext.fillStyle = SHADOW;
+    shadowContext.fillStyle = INK;
+    let clip = '';
     for (const phone of PHONES) {
       const depth = phone.depth * throwFactor;
-      path(shadowContext, body(phone).map(({ x, y }) => ({
+      const cast = body(phone).map(({ x, y }) => ({
         x: light.x + (x - light.x) * depth,
         y: light.y + (y - light.y) * depth,
-      })));
+      }));
+      path(shadowContext, cast);
       shadowContext.fill();
+      clip += `M${cast.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
     }
+    // Where a shadow falls, a cream copy of the title shows through it.
+    lit.style.clipPath = `path('${clip}')`;
 
     sceneContext.clearRect(0, 0, width, height);
     // One star shared by every screen, turning in sync.
@@ -186,16 +202,29 @@ function stage(noir: HTMLElement) {
       sceneContext.restore();
     }
 
-    // The candle stands in front of the phones, on the tabletop.
+    // The candle stands in front of the phones in an ink holder on the tabletop.
+    const outline = Math.max(1.2, unit * 0.22);
     sceneContext.fillStyle = CREAM;
-    sceneContext.fillRect(candle.x - candle.w / 2, candle.base - candle.h, candle.w, candle.h);
-    sceneContext.fillStyle = INK;
-    sceneContext.fillRect(candle.x - unit * 0.12, candle.base - candle.h - unit * 0.7, unit * 0.24, unit * 0.8);
+    sceneContext.strokeStyle = INK;
+    sceneContext.lineWidth = outline;
     sceneContext.beginPath();
-    const tip = { x: flame.x + (flame.x - candle.x) * 1.2, y: flame.y - 1.6 * unit };
-    sceneContext.moveTo(candle.x - 0.75 * unit, candle.base - candle.h - 0.4 * unit);
-    sceneContext.quadraticCurveTo(candle.x - 0.9 * unit, flame.y, tip.x, tip.y);
-    sceneContext.quadraticCurveTo(candle.x + 0.9 * unit, flame.y, candle.x + 0.75 * unit, candle.base - candle.h - 0.4 * unit);
+    sceneContext.rect(candle.x - candle.w / 2, candle.base - candle.h, candle.w, candle.h);
+    sceneContext.fill();
+    sceneContext.stroke();
+    sceneContext.fillStyle = INK;
+    sceneContext.beginPath();
+    sceneContext.ellipse(candle.x, candle.base, candle.w * 1.25, unit * 0.7, 0, 0, Math.PI * 2);
+    sceneContext.fill();
+    sceneContext.strokeStyle = CREAM;
+    sceneContext.lineWidth = Math.max(1, unit * 0.14);
+    sceneContext.stroke();
+    sceneContext.fillStyle = INK;
+    sceneContext.fillRect(candle.x - unit * 0.14, candle.base - candle.h - unit * 0.8, unit * 0.28, unit * 0.9);
+    sceneContext.beginPath();
+    const tip = { x: flame.x + (flame.x - candle.x) * 1.2, y: flame.y - 2.2 * unit };
+    sceneContext.moveTo(candle.x - 1 * unit, candle.base - candle.h - 0.4 * unit);
+    sceneContext.quadraticCurveTo(candle.x - 1.2 * unit, flame.y, tip.x, tip.y);
+    sceneContext.quadraticCurveTo(candle.x + 1.2 * unit, flame.y, candle.x + 1 * unit, candle.base - candle.h - 0.4 * unit);
     sceneContext.closePath();
     sceneContext.fillStyle = AMBER;
     sceneContext.fill();
@@ -213,11 +242,21 @@ function stage(noir: HTMLElement) {
     else frame = requestAnimationFrame(loop);
   }
 
-  // The flame leans toward the pointer, and every shadow swings with it.
-  noir.addEventListener('pointermove', event => {
+  // The flame leans toward the pointer or finger, and every shadow swings with it.
+  let release: ReturnType<typeof setTimeout> | undefined;
+  const follow = (event: PointerEvent) => {
+    clearTimeout(release);
     target = Math.max(-1, Math.min(1, (event.clientX - centre) / (width / 2))) * 7;
-  });
-  noir.addEventListener('pointerleave', () => { target = 0; });
+  };
+  const settle = (delay: number) => {
+    clearTimeout(release);
+    release = setTimeout(() => { target = 0; }, delay);
+  };
+  noir.addEventListener('pointerdown', follow);
+  noir.addEventListener('pointermove', follow);
+  noir.addEventListener('pointerup', event => { if (event.pointerType !== 'mouse') settle(2000); });
+  noir.addEventListener('pointercancel', () => settle(2000));
+  noir.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') settle(0); });
   new ResizeObserver(resize).observe(noir);
   still.addEventListener('change', start);
   document.addEventListener('visibilitychange', () => document.hidden ? cancelAnimationFrame(frame) : start());

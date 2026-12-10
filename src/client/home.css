@@ -12,7 +12,7 @@ body:has(.noir) { background: #16130f; }
   overflow: hidden;
   min-height: 100svh;
   display: grid;
-  grid-template-rows: minmax(0, 66svh) auto;
+  grid-template-rows: minmax(60svh, 1fr) auto;
   background: var(--cream);
   color: var(--ink);
   font-family: var(--billing);
@@ -33,6 +33,7 @@ body:has(.noir) { background: #16130f; }
 }
 
 .noir-wall {
+  grid-area: 1 / 1;
   position: relative;
   z-index: 1;
   display: flex;
@@ -64,10 +65,13 @@ body:has(.noir) { background: #16130f; }
   inset: 0;
   pointer-events: none;
 }
-.noir-shadows { z-index: 2; mix-blend-mode: difference; }
+.noir-shadows { z-index: 2; }
+/* A cream copy of the wall type, clipped from script to the shadow shapes. */
+.noir-lit { z-index: 3; color: var(--cream); pointer-events: none; clip-path: inset(100%); }
 .noir-scene { z-index: 4; }
 
 .noir-table {
+  grid-area: 2 / 1;
   position: relative;
   z-index: 3;
   background: var(--ink);
@@ -130,10 +134,27 @@ body:has(.noir) { background: #16130f; }
 .billing-error { font-size: 1rem; text-transform: none; letter-spacing: .02em; color: var(--ink); background: var(--cream); padding: 8px 12px; }
 
 @media (max-width: 719px) {
-  .noir { grid-template-rows: minmax(0, 54svh) auto; }
+  .noir { grid-template-rows: minmax(54svh, 1fr) auto; }
   /* The title stands just above the phones so their shadows still climb across it. */
   .noir-wall { justify-content: flex-end; padding-bottom: calc(min(1.428vw, 1.04svh) * 17 + 4svh); }
   .noir-title { font-size: min(32vw, 36svh); }
   .noir-tagline { font-size: clamp(1.45rem, 7.6vw, 2.2rem); }
   .billing-action button { min-height: 58px; }
+}
+
+/* Desktop: the rest of the tabletop carries the credits, ruled in cells. */
+.credits { display: none; }
+@media (min-width: 960px) {
+  .noir-table { display: grid; grid-template-columns: minmax(0, 46rem) minmax(0, 1fr); gap: 4vw; align-items: end; }
+  .credits {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0 0 6px;
+    border: 1px solid var(--cream-dim);
+  }
+  .credits div { padding: 12px 16px 14px; border: 0 solid var(--cream-dim); }
+  .credits div:nth-child(odd) { border-right-width: 1px; }
+  .credits div:nth-child(-n+2) { border-bottom-width: 1px; }
+  .credits dt { font-size: .82rem; letter-spacing: .16em; text-transform: uppercase; color: var(--cream-dim); }
+  .credits dd { margin: 4px 0 0; font-family: var(--display); font-size: clamp(1.4rem, 2.1vw, 1.9rem); line-height: 1.05; letter-spacing: .04em; text-transform: uppercase; }
 }
