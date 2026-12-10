@@ -48,19 +48,7 @@ h2 { font-size: .95rem; letter-spacing: -.015em; font-weight: 720; }
 .connection { color: var(--muted); font-size: .78rem; }
 .connection::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e3b479; margin-right: 8px; vertical-align: 2px; }
 .connection.online::before { background: var(--accent); }
-.hero { display: grid; grid-template-columns: 1.08fr 1fr; align-items: center; min-height: 72vh; gap: 38px; padding-block: 52px; }
-.hero h1 { font-size: clamp(3.25rem, 8.6vw, 7.7rem); text-wrap: balance; }
-.hero-copy > p { color: var(--muted); max-width: 410px; font-size: 1.06rem; margin: 25px 0; }
-.hero form { display: grid; gap: 14px; justify-items: start; }
 .join-link { min-width: 0; width: min(100%, 320px); padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: #10150f; color: var(--ink); }
-.hero-art { aspect-ratio: 1.12; position: relative; overflow: hidden; background: #181e18; border: 1px solid var(--line); border-radius: 7px; }
-.art-field, .art-field i { position: absolute; }
-.art-field { inset: 0; background: repeating-linear-gradient(0deg, transparent 0 29px, #d7ec9f09 29px 30px), repeating-linear-gradient(90deg, transparent 0 29px, #d7ec9f09 29px 30px); }
-.art-field i { inset: 0; background: repeating-radial-gradient(ellipse at 78% 72%, #193737 0%, #30665a 2%, #488472 3%, #b7ce85 3.5%, #5b936f 4%, #214d47 5.5%, #163636 7%); }
-.art-field i:nth-child(1) { clip-path: polygon(12% 29%, 35% 18%, 50% 50%, 27% 61%); }
-.art-field i:nth-child(2) { clip-path: polygon(47% 11%, 69% 18%, 60% 49%, 38% 42%); }
-.art-field i:nth-child(3) { clip-path: polygon(69% 37%, 88% 44%, 76% 76%, 57% 69%); }
-.art-field i:nth-child(4) { clip-path: polygon(20% 72%, 47% 59%, 58% 83%, 31% 96%); }
 .control-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, 290px); gap: 24px; padding-top: 34px; }
 .main-column, .side-column { min-width: 0; }
 .side-column { display: flex; flex-direction: column; gap: 14px; }
@@ -139,7 +127,4 @@ summary { cursor: pointer; }
   .copy { grid-column: 2; width: fit-content; margin: 0; }
   .capture-card, .scene-card, .notice { margin-bottom: 0; }
   .end { justify-self: end; }
-  .hero { min-height: unset; grid-template-columns: 1fr; padding-block: 42px; gap: 28px; }
-  .hero-art { max-width: 430px; }
-  .hero-copy > p { margin: 17px 0 22px; }
 }

@@ -1,0 +1,139 @@
+body:has(.noir) { background: #16130f; }
+
+.noir {
+  --ink: #16130f;
+  --amber: #e2a72e;
+  --cream: #efe4cc;
+  --cream-dim: #c9bea6;
+  --display: 'League Gothic', 'Saira Extra Condensed', sans-serif;
+  --billing: 'Saira Extra Condensed', sans-serif;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: minmax(0, 66svh) auto;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--billing);
+  color-scheme: light;
+}
+.noir ::selection { background: var(--amber); color: var(--ink); }
+
+/* Paper stock: a fine grain over everything, ink and cream alike. */
+.noir::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: .32;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .5 0 0 0 0 .42 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+.noir-wall {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: max(3.2svh, env(safe-area-inset-top)) max(4vw, env(safe-area-inset-right)) 0 max(4vw, env(safe-area-inset-left));
+}
+.noir-title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: min(30.5vw, 44svh);
+  line-height: .8;
+  letter-spacing: -.005em;
+  margin-left: -.03em;
+}
+.noir-tagline {
+  margin-top: 1.4svh;
+  font-family: var(--display);
+  text-transform: uppercase;
+  font-size: clamp(1.6rem, 4.4vw, 3.6rem);
+  line-height: 1;
+  letter-spacing: .04em;
+}
+
+.noir-shadows, .noir-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.noir-shadows { z-index: 2; mix-blend-mode: difference; }
+.noir-scene { z-index: 4; }
+
+.noir-table {
+  position: relative;
+  z-index: 3;
+  background: var(--ink);
+  color: var(--cream);
+  padding: clamp(24px, 3.6svh, 44px) max(4vw, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(4vw, env(safe-area-inset-left));
+}
+
+/* The billing block: tight, ruled, every line condensed caps. */
+.billing {
+  max-width: 46rem;
+  display: grid;
+  gap: 10px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.billing p { margin: 0; line-height: 1.12; }
+.billing p > span { color: var(--amber); }
+.billing-stars {
+  font-family: var(--display);
+  font-size: clamp(1.7rem, 3.1vw, 2.5rem);
+  letter-spacing: .05em;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cream-dim);
+}
+.billing-stars small { font-family: var(--billing); font-size: .48em; letter-spacing: .14em; vertical-align: .45em; color: var(--cream-dim); }
+.billing-plot { font-size: clamp(.98rem, 1.5vw, 1.15rem); font-weight: 600; }
+.billing-fine {
+  padding-top: 10px;
+  border-top: 1px solid var(--cream-dim);
+  font-size: .9rem;
+  color: var(--cream-dim);
+  letter-spacing: .1em;
+}
+
+.billing-action { display: grid; gap: 8px; margin-block: 8px 6px; }
+.billing-action button {
+  justify-content: space-between;
+  gap: 1.2em;
+  width: 100%;
+  min-height: 64px;
+  padding: .1em .55em .08em;
+  border: 0;
+  border-radius: 0;
+  background: var(--amber);
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(2rem, 4.2vw, 3.1rem);
+  letter-spacing: .05em;
+  line-height: 1;
+  text-transform: uppercase;
+  transition: background-color .25s cubic-bezier(.16, 1, .3, 1);
+}
+.billing-action button svg { width: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; transition: transform .35s cubic-bezier(.16, 1, .3, 1); }
+.billing-action button:not(:disabled):hover { background: var(--cream); border: 0; }
+.billing-action button:not(:disabled):hover svg { transform: translateX(.18em); }
+.billing-action button:disabled { opacity: 1; cursor: progress; background: var(--cream-dim); }
+.billing-action button:focus-visible { outline: 3px solid var(--cream); outline-offset: 4px; }
+.billing-hint { font-size: 1rem; text-transform: none; letter-spacing: .02em; color: var(--cream-dim); }
+.billing-error { font-size: 1rem; text-transform: none; letter-spacing: .02em; color: var(--ink); background: var(--cream); padding: 8px 12px; }
+
+@media (max-width: 719px) {
+  .noir { grid-template-rows: minmax(0, 54svh) auto; }
+  /* The title stands just above the phones so their shadows still climb across it. */
+  .noir-wall { justify-content: flex-end; padding-bottom: calc(min(1.428vw, 1.04svh) * 17 + 4svh); }
+  .noir-title { font-size: min(32vw, 36svh); }
+  .noir-tagline { font-size: clamp(1.45rem, 7.6vw, 2.2rem); }
+  .billing-action button { min-height: 58px; }
+}

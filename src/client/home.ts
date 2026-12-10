@@ -1,0 +1,226 @@
+import '@fontsource/league-gothic/latin-400.css';
+import '@fontsource/saira-extra-condensed/latin-400.css';
+import '@fontsource/saira-extra-condensed/latin-600.css';
+import './home.css';
+import { createSession } from './connection.ts';
+import { errorText, inside } from './ui.ts';
+
+// Two inks on cream stock. The shadow layer is blended with `difference`, so
+// it is painted as cream minus ink: cream wall turns to ink, ink type turns pale.
+const INK = '#16130f';
+const AMBER = '#e2a72e';
+const CREAM = '#efe4cc';
+const SHADOW = '#d9d1bd';
+
+type Phone = { dx: number; w: number; h: number; tilt: number; depth: number };
+
+// Offsets and sizes in scene units; depth is how much the wall magnifies the shadow.
+const PHONES: Phone[] = [
+  { dx: -28, w: 7, h: 15, tilt: -5, depth: 2.3 },
+  { dx: -17.5, w: 6, h: 13, tilt: 4, depth: 2.9 },
+  { dx: -5.5, w: 11.5, h: 17, tilt: -1.5, depth: 2.1 },
+  { dx: 8.5, w: 6.5, h: 14.5, tilt: 6, depth: 2.6 },
+  { dx: 18, w: 6, h: 12, tilt: -7, depth: 3.1 },
+  { dx: 28.5, w: 9.5, h: 7.5, tilt: 2.5, depth: 2.4 },
+];
+
+type Point = { x: number; y: number };
+
+export function home(root: HTMLElement) {
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', CREAM);
+  root.innerHTML = `<div class="noir">
+    <section class="noir-wall">
+      <h1 class="noir-title">Flockers</h1>
+      <p class="noir-tagline">Bring your own pixels.</p>
+    </section>
+    <canvas class="noir-shadows" aria-hidden="true"></canvas>
+    <canvas class="noir-scene" aria-hidden="true"></canvas>
+    <section class="noir-table">
+      <div class="billing">
+        <p class="billing-stars"><small>Starring</small> your phone <small>and</small> everyone else’s</p>
+        <p class="billing-plot">Lay them on the table <span>·</span> scan them from above <span>·</span> the gaps are part of the picture</p>
+        <form class="billing-action">
+          <button type="submit">
+            <span data-label>Create a session</span>
+            <svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 8h36M29 1l7 7-7 7" /></svg>
+          </button>
+          <p class="billing-hint">Open this on the phone that will hold the camera. Guests join with the link it gives you.</p>
+          <p class="billing-error" role="alert" hidden></p>
+        </form>
+        <p class="billing-fine">No app <span>·</span> no accounts <span>·</span> now showing on a table near you this Christmas</p>
+      </div>
+    </section>
+  </div>`;
+
+  const form = inside<HTMLFormElement>(root, 'form');
+  const button = inside<HTMLButtonElement>(form, 'button');
+  const label = inside(button, '[data-label]');
+  const error = inside(form, '.billing-error');
+  form.onsubmit = async event => {
+    event.preventDefault();
+    button.disabled = true;
+    label.textContent = 'Rolling the film…';
+    error.hidden = true;
+    try {
+      location.assign(await createSession());
+    } catch (failure) {
+      error.textContent = errorText(failure);
+      error.hidden = false;
+      button.disabled = false;
+      label.textContent = 'Create a session';
+    }
+  };
+
+  stage(inside(root, '.noir'));
+}
+
+function stage(noir: HTMLElement) {
+  const shadows = inside<HTMLCanvasElement>(noir, '.noir-shadows');
+  const scene = inside<HTMLCanvasElement>(noir, '.noir-scene');
+  const table = inside(noir, '.noir-table');
+  const shadowContext = shadows.getContext('2d')!;
+  const sceneContext = scene.getContext('2d')!;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let width = 0;
+  let height = 0;
+  let tableTop = 0;
+  let unit = 1;
+  let centre = 0;
+  let lean = 0;
+  let target = 0;
+  let frame = 0;
+  let throwFactor = 1;
+
+  function resize() {
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    width = noir.clientWidth;
+    height = noir.clientHeight;
+    tableTop = table.offsetTop;
+    const narrow = width < 720;
+    unit = Math.min(width / (narrow ? 70 : 125), tableTop / 52);
+    centre = width * (narrow ? 0.5 : 0.66);
+    // Small phones on a narrow screen need a longer throw to reach the title.
+    throwFactor = narrow ? 1.45 : 1;
+    for (const canvas of [shadows, scene]) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      canvas.getContext('2d')!.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+    draw(performance.now());
+  }
+
+  // A standing phone: a rectangle pivoting on the middle of its base.
+  function body(phone: Phone, inset = 0, insetTop = inset): Point[] {
+    const angle = phone.tilt * Math.PI / 180;
+    const base = { x: centre + phone.dx * unit, y: tableTop };
+    const half = phone.w * unit / 2 - inset;
+    const bottom = -inset;
+    const top = -phone.h * unit + insetTop;
+    return [[-half, bottom], [half, bottom], [half, top], [-half, top]].map(([x, y]) => ({
+      x: base.x + x * Math.cos(angle) - y * Math.sin(angle),
+      y: base.y + x * Math.sin(angle) + y * Math.cos(angle),
+    }));
+  }
+
+  function path(context: CanvasRenderingContext2D, points: Point[]) {
+    context.beginPath();
+    points.forEach(({ x, y }, index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+    context.closePath();
+  }
+
+  function draw(now: number) {
+    const time = now / 1000;
+    const moving = !still.matches;
+    const flicker = moving ? Math.sin(time * 7.3) * 0.18 + Math.sin(time * 12.9) * 0.1 : 0;
+    const sway = moving ? Math.sin(time * 0.45) * 1.3 : 0;
+    const candle = { x: centre + 2 * unit, base: tableTop + 0.5 * unit, w: 2.2 * unit, h: 3.6 * unit };
+    // The light that casts the shadows swings wider than the drawn flame leans.
+    const swing = lean + sway + flicker;
+    const flame: Point = { x: candle.x + swing * unit * 0.25, y: candle.base - candle.h - 1.4 * unit + Math.abs(flicker) * unit };
+    const light: Point = { x: candle.x + swing * unit, y: flame.y };
+
+    // Shadows: each phone projected from the flame onto the wall behind it.
+    shadowContext.clearRect(0, 0, width, height);
+    shadowContext.fillStyle = SHADOW;
+    for (const phone of PHONES) {
+      const depth = phone.depth * throwFactor;
+      path(shadowContext, body(phone).map(({ x, y }) => ({
+        x: light.x + (x - light.x) * depth,
+        y: light.y + (y - light.y) * depth,
+      })));
+      shadowContext.fill();
+    }
+
+    sceneContext.clearRect(0, 0, width, height);
+    // One star shared by every screen, turning in sync.
+    const star = { x: centre, y: tableTop - 10 * unit, r: 42 * unit, turn: moving ? time * 0.08 : 0.3 };
+    for (const phone of PHONES) {
+      path(sceneContext, body(phone));
+      sceneContext.fillStyle = INK;
+      sceneContext.fill();
+      // A cream edge keeps each phone from dissolving into its own shadow.
+      sceneContext.strokeStyle = CREAM;
+      sceneContext.lineWidth = Math.max(1, unit * 0.14);
+      sceneContext.stroke();
+      const bezel = Math.min(phone.w, phone.h) * unit * 0.09;
+      const screen = body(phone, bezel, bezel * 1.8);
+      sceneContext.save();
+      path(sceneContext, screen);
+      sceneContext.fillStyle = AMBER;
+      sceneContext.fill();
+      sceneContext.clip();
+      sceneContext.fillStyle = INK;
+      for (let ray = 0; ray < 12; ray++) {
+        const from = star.turn + ray * Math.PI / 6;
+        sceneContext.beginPath();
+        sceneContext.moveTo(star.x, star.y);
+        sceneContext.arc(star.x, star.y, star.r, from, from + Math.PI / 14);
+        sceneContext.closePath();
+        sceneContext.fill();
+      }
+      sceneContext.beginPath();
+      sceneContext.arc(star.x, star.y, 2.4 * unit, 0, Math.PI * 2);
+      sceneContext.fill();
+      sceneContext.restore();
+    }
+
+    // The candle stands in front of the phones, on the tabletop.
+    sceneContext.fillStyle = CREAM;
+    sceneContext.fillRect(candle.x - candle.w / 2, candle.base - candle.h, candle.w, candle.h);
+    sceneContext.fillStyle = INK;
+    sceneContext.fillRect(candle.x - unit * 0.12, candle.base - candle.h - unit * 0.7, unit * 0.24, unit * 0.8);
+    sceneContext.beginPath();
+    const tip = { x: flame.x + (flame.x - candle.x) * 1.2, y: flame.y - 1.6 * unit };
+    sceneContext.moveTo(candle.x - 0.75 * unit, candle.base - candle.h - 0.4 * unit);
+    sceneContext.quadraticCurveTo(candle.x - 0.9 * unit, flame.y, tip.x, tip.y);
+    sceneContext.quadraticCurveTo(candle.x + 0.9 * unit, flame.y, candle.x + 0.75 * unit, candle.base - candle.h - 0.4 * unit);
+    sceneContext.closePath();
+    sceneContext.fillStyle = AMBER;
+    sceneContext.fill();
+  }
+
+  function loop(now: number) {
+    lean += (target - lean) * 0.06;
+    draw(now);
+    frame = requestAnimationFrame(loop);
+  }
+
+  function start() {
+    cancelAnimationFrame(frame);
+    if (still.matches) draw(0);
+    else frame = requestAnimationFrame(loop);
+  }
+
+  // The flame leans toward the pointer, and every shadow swings with it.
+  noir.addEventListener('pointermove', event => {
+    target = Math.max(-1, Math.min(1, (event.clientX - centre) / (width / 2))) * 7;
+  });
+  noir.addEventListener('pointerleave', () => { target = 0; });
+  new ResizeObserver(resize).observe(noir);
+  still.addEventListener('change', start);
+  document.addEventListener('visibilitychange', () => document.hidden ? cancelAnimationFrame(frame) : start());
+  void document.fonts.ready.then(resize);
+  start();
+}

@@ -13,6 +13,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/league-gothic": "^5.3.1",
+    "@fontsource/saira-extra-condensed": "^5.3.1",
     "@trystero-p2p/nostr": "0.27.0",
     "js-aruco2": "2.0.0",
     "qrcode": "^1.5.4"
