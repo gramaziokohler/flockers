@@ -1,11 +1,11 @@
-import { backend, Clock, connect, request, session } from './connection.ts';
+import { Clock, publicKey, session } from './connection.ts';
+import { PeerConnection } from './peers.ts';
 import { markerSvg } from './markers.ts';
 import { Renderer } from './renderer.ts';
 import type { Particles, Scene, SessionState } from '../shared/protocol.ts';
 import { errorText, inside, lockScreen } from './ui.ts';
 
 export function display(root: HTMLElement) {
-  const api = backend();
   root.innerHTML = `<section class="display-stage">
     <div class="display-intro">
       <p class="wordmark">FLOCKERS</p>
@@ -26,8 +26,8 @@ export function display(root: HTMLElement) {
   const storageKey = `flockers:display:${session}`;
   let identity = sessionStorage.getItem(storageKey) || crypto.randomUUID();
   sessionStorage.setItem(storageKey, identity);
-  const socket = connect(api, { session, identity });
-  const clock = new Clock(socket);
+  const connection = new PeerConnection({ session: session!, publicKey: publicKey!, identity });
+  const clock = new Clock(connection);
   let assigned: string | null = null;
   let state: SessionState | null = null;
   let scene: Scene | null = null;
@@ -42,7 +42,7 @@ export function display(root: HTMLElement) {
   let photo: { id: string; image: HTMLImageElement; error: boolean } | null = null;
   let frames: Particles[] = [];
   let video: { scene: number; image: HTMLImageElement } | null = null;
-  let latestVideo: { scene: number; time: number; bytes: ArrayBuffer } | null = null;
+  let latestVideo: { scene: number; sequence: number; bytes: ArrayBuffer } | null = null;
   let decoding = false;
   let lastVideo = 0;
 
@@ -71,11 +71,11 @@ export function display(root: HTMLElement) {
   }
 
   async function report() {
-    if (!socket.connected || !assigned || viewport.width < 40 || viewport.height < 40) return;
+    if (!connection.connected || !assigned || viewport.width < 40 || viewport.height < 40) return;
     const call = ++viewportRequest;
     try {
-      const accepted = await request<number>(socket, 'display:viewport', { ...viewport, visible: !document.hidden, generation });
-      if (call === viewportRequest) revision = accepted;
+      const accepted = await connection.request('display:viewport', { ...viewport, visible: !document.hidden, generation });
+      if (call === viewportRequest) revision = accepted ?? null;
     } catch { /* Reconnect and the visibility/viewport events report the current state. */ }
   }
 
@@ -88,23 +88,31 @@ export function display(root: HTMLElement) {
   document.addEventListener('visibilitychange', () => { measure(); void report(); });
   setInterval(() => { if (registered && revision === null) { measure(); void report(); } }, 1500);
 
-  socket.on('display:assigned', ({ id, marker: markerId }) => {
+  connection.on('display:assigned', ({ id, marker: markerId }) => {
+    if (assigned !== id) {
+      state = scene = null;
+      revision = null;
+      photo = null;
+      video = latestVideo = null;
+      lastVideo = 0;
+    }
     assigned = id;
     connectionError = '';
     picture.innerHTML = markerSvg(markerId);
     measure();
     void report();
   });
-  socket.on('display:duplicate', () => {
+  connection.on('display:duplicate', () => {
     identity = crypto.randomUUID();
     sessionStorage.setItem(storageKey, identity);
-    socket.auth = { session, identity };
-    setTimeout(() => socket.connect(), 300);
+    connection.retryIdentity(identity);
   });
-  socket.on('connect', () => { connectionError = ''; });
-  socket.on('connect_error', error => { connectionError = socket.active ? 'Connecting to the session…' : error.message; });
-  socket.on('session:error', message => { connectionError = message; });
-  socket.on('session:state', (next: SessionState) => {
+  connection.on('connect', () => {
+    connectionError = '';
+    if (photo?.error) photo = null;
+  });
+  connection.on('session:error', message => { connectionError = message; });
+  connection.on('session:state', (next: SessionState) => {
     if (state && next.version < state.version) return;
     if (state?.layout !== next.layout || next.status === 'calibrating') {
       scene = null;
@@ -115,9 +123,14 @@ export function display(root: HTMLElement) {
       const image = new Image();
       const loading = { id: next.scene.media, image, error: false };
       photo = loading;
-      image.crossOrigin = 'anonymous';
-      image.onerror = () => { loading.error = true; };
-      image.src = `${api}/api/sessions/${session}/photo/${next.scene.media}`;
+      void connection.photo(next.scene.media).then(blob => {
+        if (photo !== loading) return;
+        const url = URL.createObjectURL(blob);
+        const release = () => URL.revokeObjectURL(url);
+        image.onload = release;
+        image.onerror = () => { loading.error = true; release(); };
+        image.src = url;
+      }).catch(() => { loading.error = true; });
     }
     if (!next.photo) photo = null;
     if (next.scene.mode !== 'video') {
@@ -127,7 +140,7 @@ export function display(root: HTMLElement) {
     try { renderer?.prepare(next.scene.mode); }
     catch (error) { renderError = errorText(error); }
   });
-  socket.on('physics:state', (frame: Particles) => {
+  connection.on('physics:state', (frame: Particles) => {
     const last = frames.at(-1);
     if (frame.layout !== state?.layout || frame.scene !== state.scene.revision) return;
     if (last?.scene !== frame.scene) frames = [];
@@ -153,9 +166,9 @@ export function display(root: HTMLElement) {
       void decodeVideo();
     }
   }
-  socket.on('video:frame', (frame: NonNullable<typeof latestVideo>) => {
-    if (frame.scene !== state?.scene.revision || frame.time <= lastVideo) return;
-    lastVideo = frame.time;
+  connection.on('video:frame', (frame: NonNullable<typeof latestVideo>) => {
+    if (frame.scene !== state?.scene.revision || frame.sequence <= lastVideo) return;
+    lastVideo = frame.sequence;
     latestVideo = frame;
     void decodeVideo();
   });
@@ -163,9 +176,9 @@ export function display(root: HTMLElement) {
   inside<HTMLButtonElement>(root, '[data-join]').onclick = () => {
     intro.hidden = true;
     registered = true;
-    notice('Connecting to the session…');
+    notice('Looking for the controller…');
     lockScreen();
-    socket.connect();
+    void connection.connect();
   };
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
@@ -176,7 +189,7 @@ export function display(root: HTMLElement) {
   canvas.addEventListener('pointerdown', event => {
     if (scene?.mode !== 'physics' || state?.status !== 'playing') return;
     const rect = canvas.getBoundingClientRect();
-    socket.volatile.emit('input:touch', { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height, layout: state.layout });
+    connection.touch({ x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height, layout: state.layout });
   });
 
   function interpolated(now: number) {
@@ -202,15 +215,15 @@ export function display(root: HTMLElement) {
     }
     const current = state?.displays.find(item => item.id === assigned);
     const now = clock.now();
-    if (!state || !current || !assigned || (connectionError && !socket.active)) {
+    if (!state || !current || !assigned || (connectionError && !connection.active)) {
       show('status');
-      notice(connectionError || 'Connecting to the session…');
+      notice(connectionError || 'Looking for the controller…');
       return;
     }
     if (!current.h || revision === null || current.viewport?.revision !== revision || !state.world || !clock.ready || now < state.revealAt) {
       show('marker');
       const waiting = state.status !== 'calibrating' && !current.h;
-      notice(!socket.connected ? 'Reconnecting…' : waiting ? 'Waiting for the next scan' : 'Keep this screen still');
+      notice(!connection.connected ? 'Reconnecting to the controller…' : waiting ? 'Waiting for the next scan' : 'Keep this screen still');
       return;
     }
     if (renderError) {
@@ -234,7 +247,7 @@ export function display(root: HTMLElement) {
       else { notice('Waiting for live camera…'); return; }
     }
     show('scene');
-    notice(socket.connected ? '' : 'Reconnecting…');
+    notice(connection.connected ? '' : 'Reconnecting to the controller…');
     try {
       renderer ??= new Renderer(canvas);
       renderer.draw(current.h, state.world, viewport, scene, time, media, scene.mode === 'physics' ? interpolated(time) : []);

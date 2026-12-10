@@ -1,4 +1,4 @@
-import type { Socket } from 'socket.io-client';
+import type { PeerConnection } from './peers.ts';
 
 export class Camera {
   #stream: MediaStream | null = null;
@@ -78,18 +78,18 @@ export class Broadcast {
   #encoding = false;
   #canvas: HTMLCanvasElement | null = null;
 
-  start(camera: Camera, socket: Socket) {
+  start(camera: Camera, connection: PeerConnection) {
     this.stop();
     const target = document.createElement('canvas');
     this.#canvas = target;
     this.#timer = setInterval(async () => {
-      if (this.#encoding || !camera.ready || !socket.connected || document.hidden) return;
+      if (this.#encoding || !camera.ready || !connection.connected || document.hidden) return;
       this.#encoding = true;
       try {
         const blob = await encodePhoto(camera.capture(480, target), .59);
         if (this.#canvas !== target || blob.size > 40 * 1024) return;
         const bytes = await blob.arrayBuffer();
-        if (this.#canvas === target) socket.volatile.emit('video:frame', bytes);
+        if (this.#canvas === target) connection.video(bytes);
       } catch { /* The next frame can recover from a transient encoding error. */ }
       finally { this.#encoding = false; }
     }, 220);

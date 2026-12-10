@@ -38,6 +38,5 @@ export type Scan = {
   image: Size;
   matches: Array<{ marker: number; revision: number; corners: Quad }>;
 };
-export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
 export type Particle = { id: number; x: number; y: number; radius: number; color: number };
 export type Particles = { layout: number; scene: number; time: number; particles: Particle[] };

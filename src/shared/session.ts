@@ -1,11 +1,11 @@
-import { randomBytes } from 'node:crypto';
-import { project, screenGeometry, worldGeometry } from '../shared/geometry.ts';
-import type { Quad, Size } from '../shared/geometry.ts';
-import { MODES } from '../shared/protocol.ts';
-import type { Display, Particles, Scan, Scene, SessionState } from '../shared/protocol.ts';
+import { project, screenGeometry, worldGeometry } from './geometry.ts';
+import type { Quad, Size } from './geometry.ts';
+import { MODES } from './protocol.ts';
+import type { Display, Particles, Scan, Scene, SessionState } from './protocol.ts';
 import { Physics } from './physics.ts';
 
-export const token = (bytes: number) => randomBytes(bytes).toString('hex');
+export const token = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))]
+  .map(value => value.toString(16).padStart(2, '0')).join('');
 export const limit = 25;
 const revealDelay = 650;
 export const record = (value: unknown): Record<string, unknown> => {
@@ -18,14 +18,9 @@ const num = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
 export class Room {
-  readonly id = token(6);
-  readonly control = token(24);
-  controllerSocket: string | null = null;
-  readonly displays = new Map<string, Display & { socket: string | null; touched: number; seen: number; generation: number }>();
+  readonly displays = new Map<string, Display & { peer: string | null; touched: number; seen: number; generation: number }>();
   private nextMarker = 0;
-  media: { id: string; bytes: Buffer } | null = null;
-  updated = Date.now();
-  videoAt = 0;
+  media: { id: string; bytes: ArrayBuffer } | null = null;
   physics: Physics | null = null;
   state: Omit<SessionState, 'displays'> = {
     version: 0, status: 'calibrating', layout: 0, calibration: 1, revealAt: 0, pausedAt: null,
@@ -41,9 +36,9 @@ export class Room {
     return { ...this.state, displays };
   }
 
-  join(identity: string, socket: string) {
+  join(identity: string, peer: string) {
     let display = this.displays.get(identity);
-    if (display?.socket && display.socket !== socket) return null;
+    if (display?.peer && display.peer !== peer) return null;
     if (!display) {
       if (this.displays.size >= limit) {
         const expired = [...this.displays.entries()].find(([, item]) => !item.connected && Date.now() - item.seen > 120_000);
@@ -52,10 +47,10 @@ export class Room {
       if (this.displays.size >= limit) throw Error('This session is full.');
       if (this.nextMarker >= 250) throw Error('This session has reached its registration limit.');
       const marker = this.nextMarker++;
-      display = { id: token(5), marker, viewport: null, connected: true, visible: true, h: null, socket, touched: 0, seen: Date.now(), generation: 0 };
+      display = { id: token(5), marker, viewport: null, connected: true, visible: true, h: null, peer, touched: 0, seen: Date.now(), generation: 0 };
       this.displays.set(identity, display);
     }
-    display.socket = socket;
+    display.peer = peer;
     display.connected = true;
     display.visible = true;
     return display;
@@ -158,6 +153,12 @@ export class Room {
       this.state.status = 'playing';
       this.state.pausedAt = null;
     }
+  }
+
+  setPhoto(bytes: ArrayBuffer) {
+    this.media = { id: token(10), bytes };
+    this.state.photo = this.media.id;
+    this.scene({ mode: 'image' });
   }
 
   clearPhoto() {

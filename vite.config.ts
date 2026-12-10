@@ -17,10 +17,4 @@ export default defineConfig({
       if (id.endsWith('/js-aruco2/src/cv.js')) return source.replace('this.CV = CV;', 'export { CV };');
     },
   }],
-  server: {
-    proxy: {
-      '/api': 'http://localhost:4100',
-      '/socket.io': { target: 'http://localhost:4100', ws: true },
-    },
-  },
 });

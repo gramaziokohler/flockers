@@ -2,12 +2,11 @@ import QRCode from 'qrcode';
 import type { Scan, SessionState } from '../shared/protocol.ts';
 import { Broadcast, Camera, encodePhoto, loadFile } from './camera.ts';
 import { calibrate, drawOverlay, type Calibration } from './calibration.ts';
-import { backend, connect, control, fetchResult, request, session, sessionUrl } from './connection.ts';
+import { control, publicKey, session, sessionUrl } from './connection.ts';
+import { PeerConnection } from './peers.ts';
 import { copyLink, errorText, inside } from './ui.ts';
 
 export function controller(root: HTMLElement) {
-  const api = backend();
-  const token = control!;
   root.innerHTML = `<div class="shell">
     <header class="topbar"><a class="wordmark" href="./">FLOCKERS</a><span class="connection" data-status>Connecting</span></header>
     <div class="control-layout">
@@ -72,13 +71,13 @@ export function controller(root: HTMLElement) {
   </div>`;
   const el = <T extends HTMLElement = HTMLElement>(selector: string) => inside<T>(root, selector);
   const button = (name: string) => el<HTMLButtonElement>(`[data-${name}]`);
-  const socket = connect(api, { session, control: token });
+  const connection = new PeerConnection({ session: session!, publicKey: publicKey!, privateKey: control! });
   const camera = new Camera(el('video'));
   const broadcast = new Broadcast();
   const frozen = el('.frozen');
   const frame = el<HTMLCanvasElement>('.frozen canvas');
   const overlay = root.querySelector<SVGSVGElement>('.frozen svg')!;
-  const url = sessionUrl(session!, api);
+  const url = sessionUrl(session!, publicKey!);
   const link = el<HTMLInputElement>('[data-link]');
   link.value = url;
   const qr = el<HTMLCanvasElement>('.join-qr');
@@ -111,8 +110,8 @@ export function controller(root: HTMLElement) {
   function refresh() {
     const active = state?.displays.filter(item => item.connected && item.visible) ?? [];
     const calibrating = state?.status === 'calibrating';
-    const linked = Boolean(socket.connected && state && !ended);
-    el('[data-status]').textContent = ended ? 'Session ended' : socket.connected ? 'Session online' : 'Reconnecting';
+    const linked = Boolean(connection.connected && state && !ended);
+    el('[data-status]').textContent = ended ? 'Session ended' : connection.connected ? 'Session online' : 'Starting session';
     el('[data-status]').classList.toggle('online', linked);
     el('[data-count]').textContent = `${active.length} ${active.length === 1 ? 'display' : 'displays'}`;
     const list = el('[data-displays]');
@@ -193,7 +192,7 @@ export function controller(root: HTMLElement) {
   async function sendPhoto(file: File) {
     const picture = await loadFile(file, 1800);
     const blob = await encodePhoto(picture);
-    await fetchResult(`${api}/api/sessions/${session}/photo`, { method: 'PUT', body: blob, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' } });
+    await connection.setPhoto(blob);
   }
 
   button('copy').onclick = async () => {
@@ -212,12 +211,12 @@ export function controller(root: HTMLElement) {
       calibration: scan.calibration, image: scan.image,
       matches: matches().map(item => ({ marker: item.marker, revision: item.revision!, corners: item.corners })),
     };
-    await request(socket, 'calibration:commit', payload);
+    await connection.request('calibration:commit', payload);
     camera.stop();
     clearScan();
   });
   button('rescan').onclick = () => void act(async () => {
-    await request(socket, 'calibration:begin');
+    await connection.request('calibration:begin');
     stopVideo();
     clearScan();
   });
@@ -243,46 +242,41 @@ export function controller(root: HTMLElement) {
     };
   });
   root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(item => {
-    item.onclick = () => void act(() => request(socket, 'scene:set', { mode: item.dataset.mode }));
+    item.onclick = () => void act(() => connection.request('scene:set', { mode: item.dataset.mode }));
   });
   el<HTMLSelectElement>('[data-palette]').onchange = event => {
     const palette = Number((event.currentTarget as HTMLSelectElement).value);
-    void act(() => request(socket, 'scene:set', { palette }));
+    void act(() => connection.request('scene:set', { palette }));
   };
   el<HTMLSelectElement>('[data-fit]').onchange = event => {
     const fit = (event.currentTarget as HTMLSelectElement).value;
-    void act(() => request(socket, 'scene:set', { fit }));
+    void act(() => connection.request('scene:set', { fit }));
   };
-  button('pause').onclick = () => void act(() => request(socket, 'scene:pause'));
-  button('clear').onclick = () => void act(() => request(socket, 'photo:clear'));
+  button('pause').onclick = () => void act(() => connection.request('scene:pause'));
+  button('clear').onclick = () => void act(() => connection.request('photo:clear'));
   button('live').onclick = () => void act(async () => {
     if (streaming) {
       stopVideo();
-      await request(socket, 'scene:set', { mode: 'ambient' });
+      await connection.request('scene:set', { mode: 'ambient' });
       return;
     }
     goingLive = true;
     try {
       const facing = el<HTMLSelectElement>('[data-facing]').value === 'user' ? 'user' : 'environment';
       await camera.start(facing);
-      await request(socket, 'scene:set', { mode: 'video' });
+      await connection.request('scene:set', { mode: 'video' });
       streaming = true;
-      broadcast.start(camera, socket);
+      broadcast.start(camera, connection);
     } catch (error) { stopVideo(); throw error; }
     finally { goingLive = false; }
   });
   button('end').onclick = () => {
-    if (confirm('End the session for every display and clear its photograph?')) void act(() => request(socket, 'session:end'));
+    if (confirm('End the session for every display and clear its photograph?')) void act(() => connection.request('session:end'));
   };
 
-  socket.on('connect', refresh);
-  socket.on('connect_error', error => { if (!socket.active) showMessage(error.message); refresh(); });
-  socket.on('disconnect', reason => {
-    if (streaming || goingLive) stopVideo();
-    if (reason === 'io server disconnect' && !ended) showMessage('This controller was disconnected. Reload to take control again.');
-    refresh();
-  });
-  socket.on('session:state', (next: SessionState) => {
+  connection.on('connect', refresh);
+  connection.on('session:error', message => { showMessage(message); refresh(); });
+  connection.on('session:state', (next: SessionState) => {
     if (state && next.version < state.version) return;
     state = next;
     ended = next.status === 'ended';
@@ -295,9 +289,9 @@ export function controller(root: HTMLElement) {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden || !streaming) return;
     stopVideo();
-    void request(socket, 'scene:set', { mode: 'ambient' }).catch(() => undefined);
+    void connection.request('scene:set', { mode: 'ambient' }).catch(() => undefined);
     refresh();
   });
-  socket.connect();
+  void connection.connect();
   refresh();
 }

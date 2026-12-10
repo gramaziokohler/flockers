@@ -1,5 +1,5 @@
-import type { Point, Size } from '../shared/geometry.ts';
-import type { Particle } from '../shared/protocol.ts';
+import type { Point, Size } from './geometry.ts';
+import type { Particle } from './protocol.ts';
 
 type Body = Particle & { vx: number; vy: number };
 export const PARTICLE_LIMIT = 24;

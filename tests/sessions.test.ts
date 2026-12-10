@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Room } from '../src/server/sessions.ts';
+import { Room } from '../src/shared/session.ts';
 import { markerCorners, project } from '../src/shared/geometry.ts';
 import type { Mat3, Quad } from '../src/shared/geometry.ts';
 
@@ -31,8 +31,8 @@ test('a stale match does not partially apply a layout and unrecognized displays 
   assert.equal(second.h, null);
   const bounds = room.state.world;
   first.connected = false;
-  first.socket = null;
-  const rejoined = room.join('first', 'new socket')!;
+  first.peer = null;
+  const rejoined = room.join('first', 'new peer')!;
   room.report(rejoined, viewport);
   assert.ok(rejoined.h);
   assert.deepEqual(room.state.world, bounds);

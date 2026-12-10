@@ -52,9 +52,7 @@ h2 { font-size: .95rem; letter-spacing: -.015em; font-weight: 720; }
 .hero h1 { font-size: clamp(3.25rem, 8.6vw, 7.7rem); text-wrap: balance; }
 .hero-copy > p { color: var(--muted); max-width: 410px; font-size: 1.06rem; margin: 25px 0; }
 .hero form { display: grid; gap: 14px; justify-items: start; }
-.hero details { color: var(--muted); font-size: .83rem; }
-.hero details label { display: grid; gap: 7px; margin-top: 10px; }
-.hero details input, .join-link { min-width: 0; width: min(100%, 320px); padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: #10150f; color: var(--ink); }
+.join-link { min-width: 0; width: min(100%, 320px); padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: #10150f; color: var(--ink); }
 .hero-art { aspect-ratio: 1.12; position: relative; overflow: hidden; background: #181e18; border: 1px solid var(--line); border-radius: 7px; }
 .art-field, .art-field i { position: absolute; }
 .art-field { inset: 0; background: repeating-linear-gradient(0deg, transparent 0 29px, #d7ec9f09 29px 30px), repeating-linear-gradient(90deg, transparent 0 29px, #d7ec9f09 29px 30px); }

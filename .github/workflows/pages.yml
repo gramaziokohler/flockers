@@ -20,8 +20,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    env:
-      VITE_API_URL: ${{ vars.FLOCKERS_API_URL }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
