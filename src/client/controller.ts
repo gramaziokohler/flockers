@@ -1,4 +1,8 @@
+import '@fontsource/league-gothic/latin-400.css';
+import '@fontsource/saira-extra-condensed/latin-400.css';
+import '@fontsource/saira-extra-condensed/latin-600.css';
 import QRCode from 'qrcode';
+import './control.css';
 import type { Scan, SessionState } from '../shared/protocol.ts';
 import { Broadcast, Camera, encodePhoto, loadFile } from './camera.ts';
 import { calibrate, drawOverlay, type Calibration } from './calibration.ts';
@@ -8,12 +12,16 @@ import { PeerConnection } from './peers.ts';
 import { copyLink, errorText, inside } from './ui.ts';
 
 export async function controller(root: HTMLElement) {
-  root.innerHTML = `<div class="shell">
-    <header class="topbar"><a class="wordmark" href="./">FLOCKERS</a><span class="connection" data-status>Connecting</span></header>
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#efe4cc');
+  root.innerHTML = `<div class="noir-control">
+    <header class="control-wall">
+      <div class="control-bar"><a class="wordmark" href="./">Flockers</a><span class="connection" data-status>Connecting</span></div>
+      <h1 id="layout-title">Arrange the table.</h1>
+      <p class="lede">Place the screens face up. Hold your camera above the table and keep every marker in the frame.</p>
+    </header>
+    <div class="shell">
     <div class="control-layout">
       <section class="main-column" aria-labelledby="layout-title">
-        <h1 id="layout-title">Arrange the table.</h1>
-        <p class="lede">Place the screens face up. Hold your camera above the table and keep every marker in the frame.</p>
         <div class="card capture-card">
           <div class="card-top"><h2>Calibration</h2><span data-count>0 displays</span></div>
           <div class="stage-preview">
@@ -78,6 +86,7 @@ export async function controller(root: HTMLElement) {
         <button class="quiet danger end" data-end>End session</button>
       </aside>
     </div>
+    </div>
   </div>`;
   const el = <T extends HTMLElement = HTMLElement>(selector: string) => inside<T>(root, selector);
   const button = (name: string) => el<HTMLButtonElement>(`[data-${name}]`);
@@ -105,7 +114,7 @@ export async function controller(root: HTMLElement) {
     button('copy').textContent = kind === 'drop' ? 'Copy photo drop link' : 'Copy join link';
     qr.setAttribute('aria-label', kind === 'drop' ? 'Photo drop link QR code' : 'Join link QR code');
     qr.hidden = false;
-    void QRCode.toCanvas(qr, url, { width: 208, margin: 4, errorCorrectionLevel: 'M' }).then(() => {
+    void QRCode.toCanvas(qr, url, { width: 208, margin: 4, errorCorrectionLevel: 'M', color: { dark: '#16130f', light: '#efe4cc' } }).then(() => {
       // The QR library sets inline dimensions. Keep CSS in charge of its size.
       qr.style.removeProperty('width');
       qr.style.removeProperty('height');
