@@ -1,12 +1,14 @@
 import './style.css';
-import { control, publicKey, session } from './connection.ts';
+import { code, control, publicKey, resolveCode, session } from './connection.ts';
 import { errorText, inside } from './ui.ts';
 
 const root = document.querySelector<HTMLElement>('#app')!;
 
 try {
-  if (session && (!/^[a-f0-9]{24}$/.test(session) || !publicKey || !/^[a-z0-9_-]{87}$/i.test(publicKey))) throw Error('This session link is incomplete. Ask the organizer for the join link.');
-  if (session && control) (await import('./controller.ts')).controller(root);
+  await resolveCode();
+  const validKey = Boolean(publicKey && /^[a-z0-9_-]{87}$/i.test(publicKey));
+  if (session && (!/^[a-f0-9]{24}$/.test(session) || (!validKey && (!code || control)))) throw Error('This session link is incomplete. Ask the organizer for the join link.');
+  if (session && control) await (await import('./controller.ts')).controller(root);
   else if (session) (await import('./display.ts')).display(root);
   else (await import('./home.ts')).home(root);
 } catch (error) {

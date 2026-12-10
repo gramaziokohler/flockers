@@ -1,9 +1,10 @@
-import { createIdentity } from './identity.ts';
-import { token } from '../shared/session.ts';
+import { codeSession, createIdentity, normalizeCode, sessionCode } from './identity.ts';
 import type { PeerConnection } from './peers.ts';
 
 export const params = new URLSearchParams(location.search);
-export const session = params.get('s');
+export let session = params.get('s');
+// A short join link carries only the code; the session is derived from it.
+export const code = params.has('c') ? normalizeCode(params.get('c')!) : null;
 export const publicKey = params.get('k');
 export const control = new URLSearchParams(location.hash.slice(1)).get('control');
 
@@ -14,10 +15,24 @@ export function sessionUrl(id: string, key: string, privateKey?: string) {
   return url.href;
 }
 
+export async function resolveCode() {
+  if (params.has('c') && !code) throw Error('That join code is not valid. Check it with the organizer.');
+  if (!code) return;
+  if (!crypto.subtle) throw Error('Open FLOCKERS over HTTPS to join a session.');
+  session = await codeSession(code);
+}
+
+export function joinUrl(joinCode: string) {
+  const url = new URL(location.href);
+  url.search = new URLSearchParams({ c: joinCode }).toString();
+  url.hash = '';
+  return url.href;
+}
+
 export async function createSession() {
   if (!crypto.subtle) throw Error('Open FLOCKERS over HTTPS to create a session.');
   const { publicKey: key, privateKey } = await createIdentity();
-  return sessionUrl(token(12), key, privateKey);
+  return sessionUrl(await codeSession(await sessionCode(key)), key, privateKey);
 }
 
 export class Clock {

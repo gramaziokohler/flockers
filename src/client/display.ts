@@ -1,4 +1,4 @@
-import { Clock, publicKey, session } from './connection.ts';
+import { Clock, code, publicKey, session } from './connection.ts';
 import { PeerConnection } from './peers.ts';
 import { markerSvg } from './markers.ts';
 import { Renderer } from './renderer.ts';
@@ -26,7 +26,7 @@ export function display(root: HTMLElement) {
   const storageKey = `flockers:display:${session}`;
   let identity = sessionStorage.getItem(storageKey) || crypto.randomUUID();
   sessionStorage.setItem(storageKey, identity);
-  const connection = new PeerConnection({ session: session!, publicKey: publicKey!, identity });
+  const connection = new PeerConnection({ session: session!, publicKey: publicKey ?? undefined, code: code ?? undefined, identity });
   const clock = new Clock(connection);
   let assigned: string | null = null;
   let state: SessionState | null = null;

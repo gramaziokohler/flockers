@@ -98,6 +98,8 @@ summary { cursor: pointer; }
 .join-card .card-top { padding-inline: 0; }
 .join-qr { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: 3px; }
 .join-card p { margin-block: 12px; font-size: .83rem; color: var(--muted); }
+.join-card .join-code-line { display: flex; align-items: baseline; gap: 10px; margin-block: 12px 0; }
+.join-code { color: var(--accent); font-size: 1.7rem; font-weight: 800; letter-spacing: .14em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .join-link { font-size: .8rem; }
 .copy { margin-top: 8px; width: 100%; }
 .display-list ul { color: var(--muted); list-style: none; margin: 0; padding: 0 16px 12px; font-size: .82rem; }
@@ -121,7 +123,8 @@ summary { cursor: pointer; }
   .side-column { display: contents; }
   .join-card { order: -2; display: grid; grid-template-columns: 108px minmax(0, 1fr); column-gap: 14px; align-items: center; padding: 10px 13px; }
   .join-card .card-top { grid-column: 2; padding-block: 2px; min-height: auto; }
-  .join-qr { grid-column: 1; grid-row: 1 / span 3; width: 108px; }
+  .join-qr { grid-column: 1; grid-row: 1 / span 4; width: 108px; }
+  .join-card .join-code-line { margin-block: 2px 0; }
   .join-card p { grid-column: 2; margin-block: 4px 8px; }
   .join-link { position: absolute; opacity: 0; pointer-events: none; width: 1px; }
   .copy { grid-column: 2; width: fit-content; margin: 0; }

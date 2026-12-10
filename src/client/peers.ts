@@ -1,7 +1,7 @@
 import { joinRoom, type JsonValue, type MessageAction, type RequestAction, type Room as Transport, type RoomError } from '@trystero-p2p/nostr';
 import type { Particles, SessionState } from '../shared/protocol.ts';
 import { record, Room } from '../shared/session.ts';
-import { challenge, importPrivateKey, importPublicKey, sign, verify } from './identity.ts';
+import { challenge, importPrivateKey, importPublicKey, sessionCode, sign, verify } from './identity.ts';
 
 const appId = 'gramaziokohler.github.io/flockers/v1';
 const photoLimit = 2 * 1024 * 1024;
@@ -21,10 +21,11 @@ const jpeg = (bytes: ArrayBuffer, limit: number) => {
   return data.length > 4 && data.length <= limit && data[0] === 0xff && data[1] === 0xd8 && data.at(-2) === 0xff && data.at(-1) === 0xd9;
 };
 
-type Options = { session: string; publicKey: string } & ({ privateKey: string } | { identity: string });
+// Displays know the controller's key from a long link, or only the short code it hashes to.
+type Options = { session: string } & ({ publicKey: string; privateKey: string } | { identity: string; publicKey?: string; code?: string });
 type Assignment = { id: string; marker: number };
 type Hello = { identity: string; nonce: string };
-type Welcome = { proof: string; assignment?: Assignment; state?: SessionState; duplicate?: boolean; error?: string };
+type Welcome = { proof: string; publicKey?: string; assignment?: Assignment; state?: SessionState; duplicate?: boolean; error?: string };
 type ViewportRequest = { name: string; body: JsonValue };
 type Touch = { x: number; y: number; layout: number };
 type VideoFrame = { scene: number; sequence: number; bytes: ArrayBuffer };
@@ -88,11 +89,11 @@ export class PeerConnection {
     if (this.#starting || this.#transport || this.#closed) return;
     this.#starting = true;
     try {
-      this.#public = await importPublicKey(this.#options.publicKey);
+      if (this.#options.publicKey) this.#public = await importPublicKey(this.#options.publicKey);
       if ('privateKey' in this.#options) {
         this.#private = await importPrivateKey(this.#options.privateKey);
         const check = challenge(this.#options.session, 'controller', 'controller', 'key check');
-        if (!await verify(this.#public, await sign(this.#private, check), check)) throw Error('This controller link is invalid.');
+        if (!await verify(this.#public!, await sign(this.#private, check), check)) throw Error('This controller link is invalid.');
       }
       if (this.#closed) return;
       const transport = joinRoom({ appId, password: this.#options.session, turnConfig }, this.#options.session);
@@ -159,18 +160,19 @@ export class PeerConnection {
       if (typeof identity !== 'string' || !/^[a-f0-9-]{36}$/i.test(identity) ||
         typeof nonce !== 'string' || !/^[a-f0-9-]{36}$/i.test(nonce)) throw Error('Invalid display registration.');
       const proof = await sign(this.#private!, challenge(this.#options.session, peerId, this.#peerId, nonce));
+      const welcome = { proof, publicKey: this.#options.publicKey! };
       try {
         if (room.ended) throw Error('This session has ended.');
         if (!this.#transport?.getPeers()[peerId]) throw Error('Display disconnected.');
         const existing = this.#guests.get(peerId);
         const guest = existing ?? room.join(identity, peerId);
-        if (!guest) return { proof, duplicate: true };
+        if (!guest) return { ...welcome, duplicate: true };
         if (!existing) {
           this.#guests.set(peerId, guest);
           this.#publish();
         }
-        return { proof, assignment: { id: guest.id, marker: guest.marker }, state: room.snapshot() };
-      } catch (error) { return { proof, error: errorText(error) }; }
+        return { ...welcome, assignment: { id: guest.id, marker: guest.marker }, state: room.snapshot() };
+      } catch (error) { return { ...welcome, error: errorText(error) }; }
     });
     this.#rpc?.onRequest((input, { peerId }) => {
       const guest = this.#guests.get(peerId);
@@ -220,8 +222,10 @@ export class PeerConnection {
     const nonce = crypto.randomUUID();
     try {
       const reply = await this.#register.request({ nonce, identity: this.#options.identity }, { target: peer, timeoutMs: 3500 });
-      if (!await verify(this.#public!, reply.proof, challenge(this.#options.session, this.#peerId, peer, nonce)) ||
+      const key = await this.#hostKey(reply.publicKey);
+      if (!key || !await verify(key, reply.proof, challenge(this.#options.session, this.#peerId, peer, nonce)) ||
         this.#host || !this.#transport?.getPeers()[peer]) return;
+      this.#public = key;
       if (reply.duplicate) { this.#emit('display:duplicate'); return; }
       if (reply.error) { this.close(); this.#emit('session:error', reply.error); return; }
       if (!reply.assignment || !reply.state) return;
@@ -231,6 +235,14 @@ export class PeerConnection {
       this.#emit('session:state', reply.state);
     } catch { /* Other displays cannot answer with a valid controller proof. */ }
     finally { this.#pendingHosts.delete(peer); }
+  }
+
+  // Without a key from the link, accept only a key whose hash is the join code.
+  async #hostKey(offered: unknown) {
+    if (this.#public) return this.#public;
+    if (!('identity' in this.#options) || !this.#options.code || typeof offered !== 'string' || !/^[a-z0-9_-]{87}$/i.test(offered)) return null;
+    if (await sessionCode(offered) !== this.#options.code) return null;
+    return importPublicKey(offered);
   }
 
   retryIdentity(identity: string) {

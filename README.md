@@ -5,7 +5,7 @@ FLOCKERS turns scattered browser screens into one continuous scene. One controll
 ## Run a session
 
 1. Open [FLOCKERS](https://gramaziokohler.github.io/flockers/) on the controller, ideally the iPhone, and choose **Create a session**. Keep that tab open while using the room.
-2. Open the QR code or copied join link on each display, then tap **Join as a display**. Raise brightness enough for the camera and place the displays face up. Start with the Mac as one display and add phones once the first scan works.
+2. On each display, scan the QR code, or open FLOCKERS and type the six-character code from the controller under **Got a code?**. Then tap **Join as a display**. Raise brightness enough for the camera and place the displays face up. Start with the Mac as one display and add phones once the first scan works.
 3. On the controller, tap **Open camera**, hold it nearly perpendicular to the screens, and tap **Scan frame**. Move closer or change the angle slightly if glare hides a marker. **Scan from photo** runs the same detector on a still image of the arrangement.
 4. Check the outlines against the drawable areas and uncheck any bad detection. **Apply layout** reveals the scene on the recognized displays. Other devices stay on their markers until a new scan. If a display moves or resizes, use **Recalibrate**.
 5. Use **Test grid** to check alignment, **Contours** for ambient visuals, **Photograph** for shared stills, or **Particles** for a simulation that travels through the gaps. Tap a calibrated display to spawn a particle. **Live camera** is experimental and sends low-resolution frames while broadcasting.
@@ -39,3 +39,5 @@ For a production build, run `npm run build`. The [Pages workflow](.github/workfl
 - `src/client/markers.ts`, `calibration.ts`, and `camera.ts` handle fiducials and camera input.
 - `src/client/renderer.ts` applies the same world transform for every mode. `scenes.ts` supplies the scene shaders. Photograph and video use one texture sampling path.
 - `src/client/peers.ts` discovers peers, verifies the controller's identity, and exchanges room data. `src/shared/session.ts` owns layout revisions, validates calibration, and schedules scene changes. `physics.ts` runs the simulation in the controller tab.
+
+Join codes are derived from the controller's public key, and the session room is derived from the code. A display that joins by code accepts the controller only if the key it presents hashes to that code and signs the handshake. Long links that include the key still work.

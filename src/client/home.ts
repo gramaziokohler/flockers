@@ -2,7 +2,8 @@ import '@fontsource/league-gothic/latin-400.css';
 import '@fontsource/saira-extra-condensed/latin-400.css';
 import '@fontsource/saira-extra-condensed/latin-600.css';
 import './home.css';
-import { createSession } from './connection.ts';
+import { createSession, joinUrl } from './connection.ts';
+import { CODE_LENGTH, normalizeCode } from './identity.ts';
 import { errorText, inside } from './ui.ts';
 
 // Two inks on cream stock.
@@ -46,8 +47,14 @@ export function home(root: HTMLElement) {
             <span data-label aria-live="polite">Create a session</span>
             <svg viewBox="0 0 40 16" aria-hidden="true"><path d="M0 8h36M29 1l7 7-7 7" /></svg>
           </button>
-          <p class="billing-hint">Open this on the phone that will hold the camera. Guests join with the link it gives you.</p>
+          <p class="billing-hint">Open this on the phone that will hold the camera. Guests join with the code or QR it gives you.</p>
           <p class="billing-error" role="alert" hidden></p>
+        </form>
+        <form class="billing-join">
+          <label for="join-code">Got a code?</label>
+          <input id="join-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="9" placeholder="K7Q 4M2" aria-describedby="join-error">
+          <button type="submit">Join</button>
+          <p class="billing-error" id="join-error" role="alert" hidden></p>
         </form>
         <p class="billing-fine">No app <span aria-hidden="true">·</span> no accounts <span aria-hidden="true">·</span> now showing on a table near you this Christmas</p>
       </div>
@@ -79,6 +86,25 @@ export function home(root: HTMLElement) {
       button.removeAttribute('aria-busy');
       label.textContent = 'Create a session';
     }
+  };
+
+  const join = inside<HTMLFormElement>(root, '.billing-join');
+  const field = inside<HTMLInputElement>(join, 'input');
+  const joinError = inside(join, '.billing-error');
+  field.oninput = () => { joinError.hidden = true; field.removeAttribute('aria-invalid'); };
+  join.onsubmit = event => {
+    event.preventDefault();
+    const code = normalizeCode(field.value);
+    if (code) {
+      location.assign(joinUrl(code));
+      return;
+    }
+    joinError.textContent = field.value.trim()
+      ? `A code has ${CODE_LENGTH} letters and numbers. Check it with the organizer.`
+      : 'Type the code from the organizer’s screen.';
+    joinError.hidden = false;
+    field.setAttribute('aria-invalid', 'true');
+    field.focus();
   };
 
   stage(inside(root, '.noir'));

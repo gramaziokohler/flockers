@@ -14,3 +14,20 @@ test('controller authentication binds a proof to the room, peers, and current ch
   assert.equal(await verify(publicKey, proof, challenge('room', 'display', 'controller', 'new nonce')), false);
   assert.equal(await verify(await importPublicKey(impostor.publicKey), proof, message), false);
 });
+
+test('join codes are derived from the controller key and resolve to one session', async () => {
+  const { sessionCode, codeSession, normalizeCode, formatCode } = await import('../src/client/identity.ts');
+  const identity = await createIdentity();
+  const other = await createIdentity();
+  const code = await sessionCode(identity.publicKey);
+  assert.match(code, /^[0-9A-HJKMNP-TV-Z]{6}$/);
+  assert.equal(await sessionCode(identity.publicKey), code);
+  assert.notEqual(await sessionCode(other.publicKey), code);
+  assert.match(await codeSession(code), /^[a-f0-9]{24}$/);
+  assert.equal(await codeSession(code), await codeSession(code));
+  assert.equal(normalizeCode(` ${formatCode(code).toLowerCase()} `), code);
+  assert.equal(normalizeCode('k7q-4m2'), 'K7Q4M2');
+  assert.equal(normalizeCode('OIL 123'), '011123');
+  assert.equal(normalizeCode('ABC12'), null);
+  assert.equal(normalizeCode('ABCU12'), null);
+});

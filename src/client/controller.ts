@@ -2,11 +2,12 @@ import QRCode from 'qrcode';
 import type { Scan, SessionState } from '../shared/protocol.ts';
 import { Broadcast, Camera, encodePhoto, loadFile } from './camera.ts';
 import { calibrate, drawOverlay, type Calibration } from './calibration.ts';
-import { control, publicKey, session, sessionUrl } from './connection.ts';
+import { control, joinUrl, publicKey, session } from './connection.ts';
+import { formatCode, sessionCode } from './identity.ts';
 import { PeerConnection } from './peers.ts';
 import { copyLink, errorText, inside } from './ui.ts';
 
-export function controller(root: HTMLElement) {
+export async function controller(root: HTMLElement) {
   root.innerHTML = `<div class="shell">
     <header class="topbar"><a class="wordmark" href="./">FLOCKERS</a><span class="connection" data-status>Connecting</span></header>
     <div class="control-layout">
@@ -59,7 +60,8 @@ export function controller(root: HTMLElement) {
         <section class="card join-card">
           <div class="card-top"><h2>Join the table</h2></div>
           <canvas class="join-qr" role="img" aria-label="Join link QR code"></canvas>
-          <p>Scan with your phone or open the join link on a display.</p>
+          <p class="join-code-line">Code <strong class="join-code" data-code></strong></p>
+          <p>Scan the QR code, or open FLOCKERS and enter the code.</p>
           <input class="join-link" data-link readonly aria-label="Join link"><button class="copy" data-copy>Copy join link</button>
         </section>
         <section class="card display-list" aria-labelledby="displays-title">
@@ -77,7 +79,9 @@ export function controller(root: HTMLElement) {
   const frozen = el('.frozen');
   const frame = el<HTMLCanvasElement>('.frozen canvas');
   const overlay = root.querySelector<SVGSVGElement>('.frozen svg')!;
-  const url = sessionUrl(session!, publicKey!);
+  const joinCode = await sessionCode(publicKey!);
+  el('[data-code]').textContent = formatCode(joinCode);
+  const url = joinUrl(joinCode);
   const link = el<HTMLInputElement>('[data-link]');
   link.value = url;
   const qr = el<HTMLCanvasElement>('.join-qr');
